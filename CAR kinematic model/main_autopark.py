@@ -5,6 +5,7 @@ import argparse
 from environment import Environment, Parking1
 from pathplanning import PathPlanning, ParkPathPlanning, interpolate_path
 from control import Car_Dynamics, MPC_Controller, Linear_MPC_Controller, Trailer_Dynamics
+from control import Trailer_Dynamics, MPC_Controller, Linear_MPC_Controller
 from utils import angle_of_line, make_square, DataLogger
 
 if __name__ == '__main__':
@@ -15,6 +16,13 @@ if __name__ == '__main__':
     parser.add_argument('--x_end', type=int, default=90, help='X of end')
     parser.add_argument('--y_end', type=int, default=80, help='Y of end')
     parser.add_argument('--parking', type=int, default=1, help='park position in parking1 out of 24')
+
+    parser.add_argument(
+    '--path_mode',
+    type=str,
+    default='normal',
+    choices=['normal', 'direct', 'parking_only', 'reverse_parking'],
+    help='Choose path behavior')
 
     args = parser.parse_args()
     logger = DataLogger()
@@ -54,10 +62,11 @@ if __name__ == '__main__':
     start[1],
     0,
     np.deg2rad(args.psi_start),
-    np.deg2rad(args.psi_start),   # trailer starts aligned with car
-    car_length=4,
-    trailer_length=6,
-    dt=0.2)
+    np.deg2rad(args.psi_start),
+    car_length=6,
+    trailer_length=8,
+    dt=0.2
+)
 
 
     MPC_HORIZON = 5
@@ -89,7 +98,27 @@ if __name__ == '__main__':
     env.draw_path(interpolated_path)
     env.draw_path(interpolated_park_path)
 
-    final_path = np.vstack([interpolated_path, interpolated_park_path, ensure_path2])
+    if args.path_mode == 'normal':
+        final_path = np.vstack([
+            interpolated_path,
+            interpolated_park_path,
+                     ])
+
+    elif args.path_mode == 'direct':
+        final_path = interpolated_path
+
+    elif args.path_mode == 'parking_only':
+        final_path = np.vstack([
+            interpolated_park_path,
+            ensure_path2
+        ])
+
+    elif args.path_mode == 'reverse_parking':
+        final_path = np.vstack([
+            interpolated_path,
+            interpolated_park_path[::-1],
+            ensure_path2
+        ])
 
     #############################################################################################
 

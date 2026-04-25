@@ -3,28 +3,48 @@ import numpy as np
 
 class Environment:
     def __init__(self,obstacles):
-        self.margin = 5
-        #coordinates are in [x,y] format
-        self.car_length = 80
-        self.car_width = 40
-        self.wheel_length = 15
-        self.wheel_width = 7
-        self.wheel_positions = np.array([[25,15],[25,-15],[-25,15],[-25,-15]])
-        
-        self.color = np.array([0,0,255])/255
-        self.wheel_color = np.array([20,20,20])/255
+        # Truck dimensions instead of car
+        self.truck_length = 95
+        self.truck_width = 38
 
-        self.car_struct = np.array([[+self.car_length/2, +self.car_width/2],
-                                    [+self.car_length/2, -self.car_width/2],  
-                                    [-self.car_length/2, -self.car_width/2],
-                                    [-self.car_length/2, +self.car_width/2]], 
-                                    np.int32)
+        self.trailer_length = 120
+        self.trailer_width = 42
+
+        self.wheel_length = 18
+        self.wheel_width = 8
         
-        self.wheel_struct = np.array([[+self.wheel_length/2, +self.wheel_width/2],
-                                      [+self.wheel_length/2, -self.wheel_width/2],  
-                                      [-self.wheel_length/2, -self.wheel_width/2],
-                                      [-self.wheel_length/2, +self.wheel_width/2]], 
-                                      np.int32)
+        # Missing attributes that are used in render()
+        self.margin = 50
+        self.color = np.array([0, 0, 255]) / 255  # Blue for truck
+        self.wheel_color = np.array([0, 0, 0]) / 255  # Black for wheels
+
+        self.wheel_positions = np.array([
+            [30, 16],
+            [30, -16],
+            [-30, 16],
+            [-30, -16]
+        ])
+        
+        self.wheel_struct = np.array([
+            [+self.wheel_length/2, +self.wheel_width/2],
+            [+self.wheel_length/2, -self.wheel_width/2],
+            [-self.wheel_length/2, -self.wheel_width/2],
+            [-self.wheel_length/2, +self.wheel_width/2]
+        ], np.int32)
+
+        self.truck_struct = np.array([
+            [+self.truck_length/2, +self.truck_width/2],
+            [+self.truck_length/2, -self.truck_width/2],
+            [-self.truck_length/2, -self.truck_width/2],
+            [-self.truck_length/2, +self.truck_width/2]
+        ], np.int32)
+
+        self.trailer_struct = np.array([
+            [+self.trailer_length/2, +self.trailer_width/2],
+            [+self.trailer_length/2, -self.trailer_width/2],
+            [-self.trailer_length/2, -self.trailer_width/2],
+            [-self.trailer_length/2, +self.trailer_width/2]
+        ], np.int32)           
 
         #height and width
         self.background = np.ones((1000+20*self.margin,1000+20*self.margin,3))
@@ -54,80 +74,72 @@ class Environment:
         return ((R @ pts.T).T).astype(int)
 
     def render(self, x, y, psi, delta, psi_trailer=None):
-        # x,y in 100 coordinates
-        x = int(10*x)
-        y = int(10*y)
-        # x,y in 1000 coordinates
-        # adding car body
-        rotated_struct = self.rotate_car(self.car_struct, angle=psi)
-        rotated_struct += np.array([x,y]) + np.array([10*self.margin,10*self.margin])
-        rendered = cv2.fillPoly(self.background.copy(), [rotated_struct], self.color)
+        x = int(10 * x)
+        y = int(10 * y)
 
+        rendered = self.background.copy()
+
+        truck_center = np.array([x, y]) + np.array([10*self.margin, 10*self.margin])
+
+        # Draw trailer first so truck appears on top
         if psi_trailer is not None:
-            trailer_length = 70
-            trailer_width = 35
-            hitch_distance = 55
+            hitch_distance = self.truck_length / 2
 
-            trailer_struct = np.array([
-                [+trailer_length/2, +trailer_width/2],
-                [+trailer_length/2, -trailer_width/2],
-                [-trailer_length/2, -trailer_width/2],
-                [-trailer_length/2, +trailer_width/2]
-            ], np.int32)
-
-            car_center = np.array([x, y]) + np.array([10*self.margin, 10*self.margin])
-
-            hitch_point = car_center - self.rotate_car(
+            hitch_point = truck_center - self.rotate_car(
                 np.array([[hitch_distance, 0]]),
                 angle=psi
             )[0]
 
             trailer_center = hitch_point - self.rotate_car(
-            np.array([[trailer_length / 2, 0]]),
+                np.array([[self.trailer_length / 2, 0]]),
                 angle=psi_trailer
             )[0]
 
-            rotated_trailer = self.rotate_car(trailer_struct, angle=psi_trailer)
+            rotated_trailer = self.rotate_car(self.trailer_struct, angle=psi_trailer)
             rotated_trailer += trailer_center.astype(int)
 
-            rendered = cv2.fillPoly(rendered, [rotated_trailer], np.array([0, 180, 0]) / 255)
+            rendered = cv2.fillPoly(
+                rendered,
+                [rotated_trailer],
+                np.array([0, 120, 220]) / 255
+            )
 
-    # hitch line    
             cv2.line(
                 rendered,
-                tuple(car_center.astype(int)),
                 tuple(hitch_point.astype(int)),
+                tuple(truck_center.astype(int)),
                 (0, 0, 0),
                 2
             )
 
-        
+        # Draw truck body
+        rotated_struct = self.rotate_car(self.truck_struct, angle=psi)
+        rotated_struct += truck_center
+        rendered = cv2.fillPoly(rendered, [rotated_struct], self.color)
 
-        # adding wheel
+        # Draw wheels
         rotated_wheel_center = self.rotate_car(self.wheel_positions, angle=psi)
-        for i,wheel in enumerate(rotated_wheel_center):
-            
-            if i <2:
-                rotated_wheel = self.rotate_car(self.wheel_struct, angle=delta+psi)
+
+        for i, wheel in enumerate(rotated_wheel_center):
+            if i < 2:
+                rotated_wheel = self.rotate_car(self.wheel_struct, angle=delta + psi)
             else:
                 rotated_wheel = self.rotate_car(self.wheel_struct, angle=psi)
-            rotated_wheel += np.array([x,y]) + wheel + np.array([10*self.margin,10*self.margin])
+
+            rotated_wheel += truck_center + wheel
             rendered = cv2.fillPoly(rendered, [rotated_wheel], self.wheel_color)
 
-        # gel
-        gel = np.vstack([np.random.randint(-50,-30,16),np.hstack([np.random.randint(-20,-10,8),np.random.randint(10,20,8)])]).T
-        gel = self.rotate_car(gel, angle=psi)
-        gel += np.array([x,y]) + np.array([10*self.margin,10*self.margin])
-        gel = np.vstack([gel,gel+[1,0],gel+[0,1],gel+[1,1]])
-        rendered[gel[:,1],gel[:,0]] = np.array([60,60,135])/255
+        # Trail marker
+        self.background = cv2.circle(
+            self.background,
+            tuple(truck_center.astype(int)),
+            2,
+            [255/255, 150/255, 100/255],
+            -1
+        )
 
-        new_center = np.array([x,y]) + np.array([10*self.margin,10*self.margin])
-        self.background = cv2.circle(self.background, (new_center[0],new_center[1]), 2, [255/255, 150/255, 100/255], -1)
-
-        rendered = cv2.resize(np.flip(rendered, axis=0), (700,700))
+        rendered = cv2.resize(np.flip(rendered, axis=0), (700, 700))
         return rendered
-    
-
 
 
 class Parking1:
