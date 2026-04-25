@@ -29,6 +29,8 @@ class Car_Dynamics:
         self.v = self.state[2,0]
         self.psi = self.state[3,0]
 
+
+
     
 class MPC_Controller:
     def __init__(self):
