@@ -2,10 +2,9 @@ import cv2
 import numpy as np
 from time import sleep
 import argparse
-
 from environment import Environment, Parking1
 from pathplanning import PathPlanning, ParkPathPlanning, interpolate_path
-from control import Car_Dynamics, MPC_Controller, Linear_MPC_Controller
+from control import Car_Dynamics, MPC_Controller, Linear_MPC_Controller, Trailer_Dynamics
 from utils import angle_of_line, make_square, DataLogger
 
 if __name__ == '__main__':
@@ -50,12 +49,23 @@ if __name__ == '__main__':
 
     ########################### initialization ##################################################
     env = Environment(obs)
-    my_car = Car_Dynamics(start[0], start[1], 0, np.deg2rad(args.psi_start), length=4, dt=0.2)
+    my_car = Trailer_Dynamics(
+    start[0],
+    start[1],
+    0,
+    np.deg2rad(args.psi_start),
+    np.deg2rad(args.psi_start),   # trailer starts aligned with car
+    car_length=4,
+    trailer_length=6,
+    dt=0.2)
+
+
     MPC_HORIZON = 5
     controller = MPC_Controller()
     # controller = Linear_MPC_Controller()
 
-    res = env.render(my_car.x, my_car.y, my_car.psi, 0)
+    delta = 0  # Initialize steering angle
+    res = env.render(my_car.x, my_car.y, my_car.psi, delta, my_car.psi_trailer)
     cv2.imshow('environment', res)
     key = cv2.waitKey(1)
     #############################################################################################
@@ -89,7 +99,7 @@ if __name__ == '__main__':
         
             acc, delta = controller.optimize(my_car, final_path[i:i+MPC_HORIZON])
             my_car.update_state(my_car.move(acc,  delta))
-            res = env.render(my_car.x, my_car.y, my_car.psi, delta)
+            res = env.render(my_car.x, my_car.y, my_car.psi, delta, my_car.psi_trailer)
             logger.log(point, my_car, acc, delta)
             cv2.imshow('environment', res)
             key = cv2.waitKey(1)
@@ -97,7 +107,7 @@ if __name__ == '__main__':
                 cv2.imwrite('res.png', res*255)
 
     # zeroing car steer
-    res = env.render(my_car.x, my_car.y, my_car.psi, 0)
+    res = env.render(my_car.x, my_car.y, my_car.psi, delta, my_car.psi_trailer)
     logger.save_data()
     cv2.imshow('environment', res)
     key = cv2.waitKey()

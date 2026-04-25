@@ -53,7 +53,7 @@ class Environment:
                     [np.sin(angle),  np.cos(angle)]])
         return ((R @ pts.T).T).astype(int)
 
-    def render(self, x, y, psi, delta):
+    def render(self, x, y, psi, delta, psi_trailer=None):
         # x,y in 100 coordinates
         x = int(10*x)
         y = int(10*y)
@@ -62,6 +62,46 @@ class Environment:
         rotated_struct = self.rotate_car(self.car_struct, angle=psi)
         rotated_struct += np.array([x,y]) + np.array([10*self.margin,10*self.margin])
         rendered = cv2.fillPoly(self.background.copy(), [rotated_struct], self.color)
+
+        if psi_trailer is not None:
+            trailer_length = 70
+            trailer_width = 35
+            hitch_distance = 55
+
+            trailer_struct = np.array([
+                [+trailer_length/2, +trailer_width/2],
+                [+trailer_length/2, -trailer_width/2],
+                [-trailer_length/2, -trailer_width/2],
+                [-trailer_length/2, +trailer_width/2]
+            ], np.int32)
+
+            car_center = np.array([x, y]) + np.array([10*self.margin, 10*self.margin])
+
+            hitch_point = car_center - self.rotate_car(
+                np.array([[hitch_distance, 0]]),
+                angle=psi
+            )[0]
+
+            trailer_center = hitch_point - self.rotate_car(
+            np.array([[trailer_length / 2, 0]]),
+                angle=psi_trailer
+            )[0]
+
+            rotated_trailer = self.rotate_car(trailer_struct, angle=psi_trailer)
+            rotated_trailer += trailer_center.astype(int)
+
+            rendered = cv2.fillPoly(rendered, [rotated_trailer], np.array([0, 180, 0]) / 255)
+
+    # hitch line    
+            cv2.line(
+                rendered,
+                tuple(car_center.astype(int)),
+                tuple(hitch_point.astype(int)),
+                (0, 0, 0),
+                2
+            )
+
+        
 
         # adding wheel
         rotated_wheel_center = self.rotate_car(self.wheel_positions, angle=psi)
@@ -86,6 +126,8 @@ class Environment:
 
         rendered = cv2.resize(np.flip(rendered, axis=0), (700,700))
         return rendered
+    
+
 
 
 class Parking1:
@@ -117,3 +159,9 @@ class Parking1:
         car_obstacle_x, car_obstacle_y = np.meshgrid(np.arange(-2,2), np.arange(-4,4))
         car_obstacle = np.dstack([car_obstacle_x, car_obstacle_y]).reshape(-1,2)
         return car_obstacle
+    
+    def make_trailer(self):
+        trailer_obstacle_x, trailer_obstacle_y = np.meshgrid(np.arange(-2,2), np.arange(-3,3))
+        trailer_obstacle = np.dstack([trailer_obstacle_x, trailer_obstacle_y]).reshape(-1,2)
+        return trailer_obstacle
+

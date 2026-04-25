@@ -29,9 +29,50 @@ class Car_Dynamics:
         self.v = self.state[2,0]
         self.psi = self.state[3,0]
 
+import numpy as np
 
+class Trailer_Dynamics(Car_Dynamics):
+    def __init__(self, x_0, y_0, v_0, psi_0, psi_trailer_0, 
+                 car_length, trailer_length, dt):
+        
+        # Initialize parent (Car)
+        super().__init__(x_0, y_0, v_0, psi_0, car_length, dt)
+        
+        # Trailer-specific
+        self.L_trailer = trailer_length
+        self.psi_trailer = psi_trailer_0
+        
+        # Extend state vector
+        self.state = np.array([
+            [self.x, self.y, self.v, self.psi, self.psi_trailer]
+        ]).T
 
-    
+    def move(self, accelerate, delta):
+        # Get car dynamics from parent
+        car_state_dot = super().move(accelerate, delta)
+        
+        # Unpack for readability
+        v = self.v
+        psi = self.psi
+        psi_trailer = self.psi_trailer
+        
+        # Trailer dynamics
+        psi_trailer_dot = (v / self.L_trailer) * np.sin(psi - psi_trailer)
+        
+        # Combine all derivatives
+        return np.vstack((car_state_dot, [[psi_trailer_dot]]))
+
+    def update_state(self, state_dot):
+        self.state = self.state + self.dt * state_dot
+        
+        # Update all states
+        self.x = self.state[0, 0]
+        self.y = self.state[1, 0]
+        self.v = self.state[2, 0]
+        self.psi = self.state[3, 0]
+        self.psi_trailer = self.state[4, 0]
+
+ 
 class MPC_Controller:
     def __init__(self):
         self.horiz = None
